@@ -1,9 +1,12 @@
-/* Google Analytics 4 for this site, without a consent pop-up.
+/* Visitor statistics for this site, without a consent pop-up: Google Analytics 4, plus
+   GoatCounter (cookie-free) for visits from Europe.
    - EU/EEA, UK and Switzerland: analytics cookies are off by default (Google Consent Mode
      region default), so GA4 sets no cookies there unless the visitor turns analytics on.
+     GA4 reports leave those visitors out, so GoatCounter counts the visit instead. It loads
+     only when the device's time zone is European, and stores nothing on the device.
    - Elsewhere: GA4 runs with its standard first-party cookies.
    - Anyone can turn analytics off or on from the footer "Analytics settings" link; a browser
-     Global Privacy Control signal, or choosing "off", stops GA4 from loading at all.
+     Global Privacy Control signal, or choosing "off", stops both from loading at all.
    Advertising features and Google signals are disabled. */
 (function () {
   var GA_ID = 'G-S49913N5GN';
@@ -45,6 +48,26 @@
     document.head.appendChild(s);
   }
 
+  // European time zones; the map build then uses these counts only for the consent regions above.
+  function inEurope() {
+    try {
+      return /^(Europe|Arctic)\/|^Atlantic\/(Reykjavik|Madeira|Azores|Canary|Faroe|Faeroe)$|^Africa\/Ceuta$|^Asia\/(Nicosia|Famagusta)$/
+        .test(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    } catch (e) { return false; }
+  }
+  function loadGoatCounter() {
+    if (debug || !inEurope()) return;
+    // One shared path, so opening a second page is not counted as a second visit.
+    window.goatcounter = { path: '/', title: document.title, no_events: true };
+    var s = document.createElement('script');
+    s.async = true;
+    s.src = 'https://gc.zgo.at/count.v5.js';
+    s.integrity = 'sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ';
+    s.crossOrigin = 'anonymous';
+    s.setAttribute('data-goatcounter', 'https://stephen-nyaranga.goatcounter.com/count');
+    document.head.appendChild(s);
+  }
+
   function revoke() {
     active = false;
     window['ga-disable-' + GA_ID] = true;
@@ -65,7 +88,7 @@
     var c = getChoice();
     if (c === 'denied' || (!c && navigator.globalPrivacyControl)) return 'Analytics is currently off on this device.';
     if (c === 'granted') return 'Analytics cookies are currently on.';
-    return 'Analytics is on by default; in the EU/EEA, UK and Switzerland it runs without cookies unless you turn cookies on.';
+    return 'Analytics is on by default; in Europe, visits are counted without cookies unless you turn cookies on.';
   }
   function showPanel() {
     if (!panel) {
@@ -73,7 +96,7 @@
       panel.className = 'consent';
       panel.setAttribute('role', 'dialog');
       panel.setAttribute('aria-label', 'Analytics settings');
-      panel.innerHTML = '<p><span class="consent-state"></span> This site uses Google Analytics to count visits and see which links are useful; no advertising features are used. <a href="privacy.html">Privacy note</a></p>' +
+      panel.innerHTML = '<p><span class="consent-state"></span> This site uses Google Analytics, and in Europe the cookie-free counter GoatCounter, to count visits and see which links are useful; no advertising features are used. <a href="privacy.html">Privacy note</a></p>' +
         '<div class="consent-btns"><button type="button" class="consent-no">Turn off</button><button type="button" class="consent-yes">Allow cookies</button><button type="button" class="consent-close" aria-label="Close">&times;</button></div>';
       panel.querySelector('.consent-yes').addEventListener('click', function () { setChoice('granted'); load(true); panel.hidden = true; });
       panel.querySelector('.consent-no').addEventListener('click', function () { setChoice('denied'); revoke(); panel.hidden = true; });
@@ -97,6 +120,7 @@
   var choice = getChoice();
   if (choice === 'granted') load(true);
   else if (choice !== 'denied' && !navigator.globalPrivacyControl) load(false);
+  if (loaded) loadGoatCounter();
 
   // Link tracking: one delegated listener; links behave normally.
   var CATS = [

@@ -1,12 +1,16 @@
-"""Turn GA4 Data API responses into the public visitor-map file.
+"""Turn GA4 and GoatCounter statistics into the public visitor-map file.
 
-Usage: python build_visitor_map.py <report.json> <realtime.json> <previous.json> <output.json> <start-date>
+Usage: python build_visitor_map.py <report.json> <realtime.json> <goatcounter.json> <previous.json> <output.json> <start-date>
 
 report.json is a runReport from <start-date> (YYYY-MM-DD, when counting began) to today
 (processed data, which can lag by up to a day or two); realtime.json is a
 runRealtimeReport for the last 30 minutes. Both are active users by country. Realtime
 visitors are inside the report window, so each country gets the larger of the two counts
 (a lower bound; nothing is added twice).
+goatcounter.json is GoatCounter's locations report. It is used only for EU/EEA countries,
+the UK and Switzerland, where GA4 leaves out visitors who have not accepted cookies. It
+counts visits, not users, so those rows carry "unit": "visits". The two sources are never
+added together: the larger count is used.
 previous.json is the file currently published on the site. If it has the same start date,
 its countries are carried forward, again taking the larger count, so a country stays on the
 record even if Google Analytics later drops old data. Changing the start date resets the record.
@@ -21,6 +25,9 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 
 MIN_COUNT = 5
+# Same list as CONSENT_REGIONS in analytics.js: analytics cookies are off by default here.
+CONSENT_REGIONS = set(
+    "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO GB CH".split())
 PROPERTY_TZ = timezone(timedelta(hours=2))  # GA4 property reporting time zone (Rwanda)
 # Approximate country centre points, from Google's DSPL canonical countries table.
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "country_centroids.json"), encoding="utf8") as _f:
@@ -48,6 +55,14 @@ def read_rows(path):
     return rows
 
 
+def read_goatcounter(path):
+    """Return {code: (name, visits)} for the consent regions; raises if missing or an error."""
+    with open(path, encoding="utf8") as f:
+        stats = json.load(f)["stats"]
+    return {s["id"]: (s["name"], int(s["count"])) for s in stats
+            if s.get("id") in CONSENT_REGIONS and s["id"] in CENTROIDS and int(s["count"]) > 0}
+
+
 def read_previous(path):
     """Return the published file if it is usable, otherwise None."""
     try:
@@ -64,7 +79,7 @@ def read_previous(path):
         return None
 
 
-def main(src, realtime_src, previous_src, dst, start):
+def main(src, realtime_src, goatcounter_src, previous_src, dst, start):
     date.fromisoformat(start)  # fail the build on a malformed start date
     today = datetime.now(PROPERTY_TZ).date()
     out = {
@@ -77,20 +92,33 @@ def main(src, realtime_src, previous_src, dst, start):
         "countries": [],
     }
     prev = read_previous(previous_src)
+    merged = {}
+
+    def keep(code, name, count, unit):
+        if code not in merged or count > merged[code][1]:
+            merged[code] = (merged[code][0] if code in merged else name, count, unit)
+
     try:
-        merged = read_rows(src)
+        report = read_rows(src)
+        try:  # first, so that visits win a tie
+            european = read_goatcounter(goatcounter_src)
+            for code, (name, visits) in european.items():
+                keep(code, name, visits, "visits")
+            print("goatcounter=ok countries=%d" % len(european))
+        except Exception as exc:
+            print("goatcounter data skipped: %s" % type(exc).__name__, file=sys.stderr)
+        for code, (name, users) in report.items():
+            keep(code, name, users, "users")
         try:
             for code, (name, users) in read_rows(realtime_src).items():
-                if users > merged.get(code, ("", 0))[1]:
-                    merged[code] = (merged.get(code, (name, 0))[0], users)
+                keep(code, name, users, "users")
         except Exception as exc:
             print("realtime data skipped: %s" % type(exc).__name__, file=sys.stderr)
         if prev and prev["start_date"] == start:
             for c in prev["countries"]:
-                users = c["users"] or 0  # null means fewer than MIN_COUNT
-                if c["code"] not in merged or users > merged[c["code"]][1]:
-                    merged[c["code"]] = (c["name"], users)
-        for code, (name, users) in sorted(merged.items(), key=lambda kv: -kv[1][1]):
+                unit = "visits" if c.get("unit") == "visits" else "users"
+                keep(c["code"], c["name"], c["users"] or 0, unit)  # null means fewer than MIN_COUNT
+        for code, (name, users, unit) in sorted(merged.items(), key=lambda kv: -kv[1][1]):
             lat, lng = CENTROIDS[code]
             bbox = BOUNDS.get(code) or [lng - 2, lat - 2, lng + 2, lat + 2]
             out["countries"].append({
@@ -100,6 +128,7 @@ def main(src, realtime_src, previous_src, dst, start):
                 "lng": lng,
                 "bbox": bbox,
                 "users": users if users >= MIN_COUNT else None,
+                "unit": unit,
             })
         out["status"] = "ok"
     except Exception as exc:  # report the failure without leaking the response
@@ -117,4 +146,4 @@ def main(src, realtime_src, previous_src, dst, start):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:6])
+    main(*sys.argv[1:7])

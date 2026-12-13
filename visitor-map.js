@@ -1,6 +1,7 @@
 /* Public visitor map: aggregated active users per country since counting began (October 2026).
    The data file is generated every few hours by .github/workflows/pages.yml from the
-   site's own Google Analytics property; it contains only country codes, names, centre
+   site's own Google Analytics property (and, for the EU/EEA, the UK and Switzerland, from
+   GoatCounter, which counts visits); it contains only country codes, names, centre
    points, bounding boxes and counts, plus the restricted browser Maps key if configured. */
 (function () {
   var box = document.getElementById('visitorMap');
@@ -17,13 +18,13 @@
   }
 
   function label(data, r) {
-    return r.users === null ? 'fewer than ' + data.min_count + ' active users'
-      : r.users + (r.users === 1 ? ' active user' : ' active users');
+    var unit = r.unit === 'visits' ? ' visits' : ' active users';
+    return (r.users === null ? 'fewer than ' + data.min_count : r.users) + unit;
   }
 
   function setCaption(data, rows) {
     caption.textContent = (rows.length
-      ? 'Active users from ' + rows.length + (rows.length === 1 ? ' country' : ' countries') + ', '
+      ? 'Visitors from ' + rows.length + (rows.length === 1 ? ' country' : ' countries') + ', '
       : 'No visitor locations recorded yet for ') +
       fmtDate(data.start_date) + ' to ' + fmtDate(data.end_date) + '. Updated ' +
       new Date(data.generated_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC.';

@@ -4,7 +4,10 @@
 # processed reports lag). The result is merged with the file already on the site, so no
 # country is lost, and written into the deployed site as data/visitor-map.json; it is
 # never committed to the repository.
-# Google sign-in uses Workload Identity Federation, so no key or secret is stored.
+# Google sign-in uses Workload Identity Federation, so no Google key is stored.
+# GA4 leaves out European visitors who have not accepted cookies, so visits from the EU/EEA,
+# the UK and Switzerland come from GoatCounter (cookie-free). Its read-only API token is the
+# repository secret GOATCOUNTER_TOKEN.
 name: Deploy site
 
 on:
@@ -63,6 +66,17 @@ jobs:
             -d '{"dimensions":[{"name":"countryId"},{"name":"country"}],
                  "metrics":[{"name":"activeUsers"}],"limit":"300"}' || true
 
+      - name: Fetch European visits by country (GoatCounter)
+        env:
+          GOATCOUNTER_TOKEN: ${{ secrets.GOATCOUNTER_TOKEN }}
+        run: |
+          curl -sSf --retry 3 -G -o goatcounter.json \
+            -H "Authorization: Bearer $GOATCOUNTER_TOKEN" -H "Content-Type: application/json" \
+            --data-urlencode "start=${START_DATE}T00:00:00Z" \
+            --data-urlencode "end=$(date -u -d '+1 hour' +%Y-%m-%dT%H:00:00Z)" \
+            --data-urlencode "limit=100" \
+            "https://stephen-nyaranga.goatcounter.com/api/v0/stats/locations" || true
+
       - name: Assemble site
         env:
           GMAPS_BROWSER_KEY: ${{ vars.GMAPS_BROWSER_KEY }}
@@ -73,8 +87,8 @@ jobs:
           mkdir -p _site/data
           # The published file carries earlier countries forward (and covers a failed report).
           curl -sSf --retry 3 -o previous.json https://stephen-nyaranga.github.io/data/visitor-map.json || true
-          python3 .github/scripts/build_visitor_map.py report.json realtime.json previous.json _site/data/visitor-map.json "$START_DATE"
-          rm -f report.json realtime.json previous.json
+          python3 .github/scripts/build_visitor_map.py report.json realtime.json goatcounter.json previous.json _site/data/visitor-map.json "$START_DATE"
+          rm -f report.json realtime.json goatcounter.json previous.json
 
       - uses: actions/upload-pages-artifact@v3
         with:
