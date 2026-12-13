@@ -1,4 +1,4 @@
-/* Public visitor map: aggregated active users per country for the last 30 days.
+/* Public visitor map: aggregated active users per country since counting began (October 2026).
    The data file is generated every few hours by .github/workflows/pages.yml from the
    site's own Google Analytics property; it contains only country codes, names, centre
    points, bounding boxes and counts, plus the restricted browser Maps key if configured. */
@@ -125,7 +125,7 @@
     var rows = (data.status === 'ok' && data.countries) || [];
     box.classList.add('vm-gmap');
     box.setAttribute('role', 'region');
-    box.setAttribute('aria-label', 'Interactive map of the countries website visitors came from in the last 30 days');
+    box.setAttribute('aria-label', 'Interactive map of the countries website visitors have come from since October 2026');
     var map = L.map(box, { worldCopyJump: true, minZoom: 1, maxZoom: 12, scrollWheelZoom: false, zoomSnap: 0.25 });
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
@@ -193,7 +193,7 @@
     var rows = (data.status === 'ok' && data.countries) || [];
     box.classList.add('vm-gmap');
     box.setAttribute('role', 'region');
-    box.setAttribute('aria-label', 'Interactive map of the countries website visitors came from in the last 30 days');
+    box.setAttribute('aria-label', 'Interactive map of the countries website visitors have come from since October 2026');
     var map = new gm.Map(box, {
       center: { lat: 10, lng: 20 }, zoom: 2, minZoom: 2,
       mapTypeId: 'hybrid',
