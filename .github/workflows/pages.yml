@@ -70,12 +70,22 @@ jobs:
         env:
           GOATCOUNTER_TOKEN: ${{ secrets.GOATCOUNTER_TOKEN }}
         run: |
-          curl -sSf --retry 3 -G -o goatcounter.json \
-            -H "Authorization: Bearer $GOATCOUNTER_TOKEN" -H "Content-Type: application/json" \
+          api="https://stephen-nyaranga.goatcounter.com/api/v0"
+          ask() {  # ask <output file> <path> [curl options]; prints the HTTP status
+            curl -sS --retry 3 -G -o "$1" -w '%{http_code}' \
+              -H "Authorization: Bearer $GOATCOUNTER_TOKEN" -H "Content-Type: application/json" "$api/$2" "${@:3}" || true
+          }
+          status=$(ask goatcounter.json stats/locations \
             --data-urlencode "start=${START_DATE}T00:00:00Z" \
             --data-urlencode "end=$(date -u -d '+1 hour' +%Y-%m-%dT%H:00:00Z)" \
-            --data-urlencode "limit=100" \
-            "https://stephen-nyaranga.goatcounter.com/api/v0/stats/locations" || true
+            --data-urlencode "limit=100")
+          if [ "$status" != 200 ]; then
+            # The map keeps its earlier European numbers. Only status codes and the error text
+            # are logged: the log is public.
+            echo "::warning::GoatCounter returned $status for stats/locations (stats/total: $(ask /dev/null stats/total), me: $(ask /dev/null me))"
+            head -c 300 goatcounter.json || true
+            rm -f goatcounter.json
+          fi
 
       - name: Assemble site
         env:
